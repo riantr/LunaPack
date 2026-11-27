@@ -49,9 +49,9 @@ Repository: [github.com/riantr/LunaPack](https://github.com/riantr/LunaPack)
   runtime — is refused before the program starts. See
   [Virtual bundles](#virtual-bundles-windows-x64).
 
-  This is a **Tier A preview**: the fixtures that cover it pass, and two
-  measured limits — CRT stdio and `SearchPathW` — are documented under
-  [Virtual bundles](#virtual-bundles-windows-x64) and summarised in
+  This is a **Tier A preview**: the fixtures that cover it pass, and the three
+  resolution/I/O limits that used to be pinned here — CRT stdio, `SearchPathW`
+  and cmd.exe path normalisation — are closed by L2.6/L2.7/L2.8, summarised in
   [what changed in 0.1.28](#what-changed-in-0128). From
   [0.1.29](#what-changed-in-0129) on, a bundle can also be signed.
 
@@ -281,6 +281,29 @@ It happened again while 0.1.28 was being prepared, on a two-day gap:
 toolchain did not compile on the newer one. The download now describes the
 proxy to `@http` instead of opening the connection itself (see below).
 
+### Current state on master (2026-11-27, `8b6d190`)
+
+The released tag is `v0.1.31`; the numbers below come from the eight commits
+after that tag and CI run `45970403038`, where all eight jobs were green.
+
+- Root `moon test --target native`: **213/213**; the runtime module: **50/50**.
+- `scripts/verify_virtual_bundle.ps1`: **73 invariants passed** in CI. All nine
+  `scripts/verify_*.ps1` gates now run in CI; the static-analysis gate passes
+  **12/12**.
+- Static-analysis baseline in `scripts/static_analysis_baseline.json`: MSA
+  0.5.0 — 74 files, 0 actionable, **803 notices, 2164 unchecked**; LunaFlow
+  0.1.28 with `--max-functions 5000` — 74 files, **1245 functions**, dead=1,
+  **taint_sinks=87**, abstract=75, vcs=0/0/0. The rise over the older baselines
+  quoted in the release notes below is explained by the L2.6–L2.8 hooks
+  (`vfs.mbt` +5, `runtime_wbtest.mbt` +7, `thunks.mbt` +1 notices).
+- The hook table has **65 slots** (58 Win32 + 7 ntdll). L2.6, L2.7 and L2.8 are
+  closed, and a child `cmd.exe /c type` reads a virtual file end to end. Tier B
+  is still not satisfied: x86 is a toolchain NO-GO and several APIs remain
+  unhooked.
+- The L7 blocking items were closed by the 2026-11-24 decision: the 360
+  `.9D11` verdict drift on produced bundles was classified as a third-party
+  false positive. It is still disclosed, but it is no longer a release blocker.
+
 ### What changed in 0.1.31
 
 - **Studio moves to Proton 0.10.0.** All three Studio modules and the
@@ -327,7 +350,8 @@ proxy to `@http` instead of opening the connection itself (see below).
   machine becomes 1003520 bytes, the last byte the signer changed sits at offset
   437 — the PE headers, not the archive — and the signed bundle passes every
   mapped-program assertion. 4096 zero bytes appended also run; 100 bytes cut off
-  are refused. The end-to-end gate grew from 45 invariants to **55** to hold
+  are refused. The end-to-end gate grew from 45 invariants to **55** at that
+  release (it is **73** on current master) to hold
   that: the signed copy and its run, a forged footer that must be skipped rather
   than believed, and a truncated bundle that must still be refused. Its new
   checks were run against the `lpvirt.dll` built before the change first, where
@@ -354,7 +378,10 @@ proxy to `@http` instead of opening the connection itself (see below).
   silence for the bundle it produces, and the gate fails on the detection
   instead of passing. 360 keeps no quarantine directory to count, so the gate
   reads its real-time protection log and asserts that no new record names a
-  path inside this repository.
+  path inside this repository. **Status now:** by the 2026-11-24 decision the
+  `.9D11` detections were classified as a third-party verdict drift rather than
+  a code regression; the finding is still disclosed above, but it no longer
+  blocks a release.
 
 - **Release assets are now built in CI, including Studio (L7.5).**
   `release.yml` gained a `build-studio` job that installs the locked
@@ -373,10 +400,11 @@ proxy to `@http` instead of opening the connection itself (see below).
   zero, and no count may rise without the rise being attributed. Staging is the
   point — the same tree measured 270 files with 21 actionable findings while
   `_build` source copies and `studio/.mooncakes` were present, and 83 files with
-  none once they were not. The baseline behind this release is
+  none once they were not. The baseline behind that release was
   `moonbit_static_analysis` 0.5.0 (74 files, 0 actionable, 793 notices, 2133
   unchecked) and LunaFlow 0.1.28 with `--max-functions 5000` (`dead_code=1`,
-  `taint_sinks=84`, `abstract_findings=75`, `vcs=0/0/0` over 1216 functions).
+  `taint_sinks=84`, `abstract_findings=75`, `vcs=0/0/0` over 1216 functions);
+  the current baseline is the one in [Current state](#current-state-on-master-2026-11-27-8b6d190).
   The much smaller `taint_sinks` figure quoted in earlier notes was the
   analyzer's default 150-function cap, not a result: `--max-functions=5000` in
   the `--flag=value` form is accepted and silently ignored, which is why the
@@ -411,7 +439,8 @@ proxy to `@http` instead of opening the connection itself (see below).
   every mapped-program assertion, checks that a byte flip is refused by
   checksum, checks `--no-virtual`, checks that no payload appears in the working
   directory or `%TEMP%`, and repeats the Huorong count (16 → 16 on this
-  machine). The root suite is now **211 tests**.
+  machine). The root suite was **211 tests** at that release (213 on current
+  master).
 
 - **Studio can edit the virtual layer (L6.4).** The Virtual tab enables the
   layer, sets the root and temp directory, picks `lpvhost.exe` and `lpvirt.dll`,
@@ -433,10 +462,11 @@ proxy to `@http` instead of opening the connection itself (see below).
 
 - **CI runs that gate on every push (L7.1).** A `virtual-bundle` job builds the
   release CLI, builds the runtime and its fixtures, and runs
-  `scripts/verify_virtual_bundle.ps1` under Windows PowerShell 5.1. On
-  `windows-latest` it reports `ALL 40 VIRTUAL BUNDLE INVARIANTS PASSED`: 41
-  assertions, minus the Huorong comparison, which prints `SKIP` because the
-  runner has no such engine rather than passing by accident.
+  `scripts/verify_virtual_bundle.ps1` under Windows PowerShell 5.1. At that
+  release `windows-latest` reported 40 passing assertions out of 41, with the
+  Huorong comparison printing `SKIP` because the runner has no such engine.
+  The current gate reports `ALL 73 VIRTUAL BUNDLE INVARIANTS PASSED`; all nine
+  verifier scripts now run in CI.
 
 - **The proxy is described to `@http`, not dialled by hand.** The core change
   above turned `get_stream`'s third parameter from a `ClientConnection` into a
@@ -2445,7 +2475,8 @@ path, not a research demo.
 
 Measured on this machine (Windows, `moon 0.1.20261119`): `moon test --target
 native` reports **213 tests, 213 passed, 0 failed**, and `--target wasm`
-reports the same. The runtime module adds **43 tests, 43 passed, 0 failed**.
+reports the same. The runtime module reports **50 tests, 50 passed, 0 failed**
+(L2.6/L2.7 added three and L2.8 one more).
 
 One of those tests needs a POSIX `sh`, because it exercises the POSIX branch of
 the install-script runner on a Windows host. Without a shell on `PATH` it
@@ -2653,7 +2684,7 @@ lunapack unpack -i myapp.appkg -o /opt/myapp
 From this repository:
 
 ```sh
-moon test                                  # 199 tests
+moon test                                  # 213 tests
 moon build --release --target native       # the binary
 moon build --release --target wasm         # the WebAssembly module
 ```
@@ -2742,23 +2773,25 @@ shipping path. The numbers in this file come from running these gates by hand.
 A gate that only runs when someone remembers it is a gate that drifts, and that
 gap is worth closing rather than papering over.
 
-**Which of them CI runs.** The CI workflow (`.github/workflows/ci.yml`) runs
-`moon check --target native`, `moon test --target native`, both release
-builds, `bash scripts/test_linux.sh` on the Linux runner, `moon fmt --check`
-and the `moon info` diff. Two Windows jobs cover the runtime:
-`runtime-windows` builds `lpvirt.dll` and runs every harness with `-Consume`,
-and `virtual-bundle` builds the release CLI plus the runtime and runs
-`scripts/verify_virtual_bundle.ps1`, which is the leg that asserts the
-shipping path — a v7 bundle made by the CLI, the embedded runtime entry, a
-mapped program reading its virtual files, checksum refusal, `--no-virtual` and
-zero payload on disk. The verifier's AV comparisons report **skipped** on a
-runner, because there is no engine to compare against; that retest stays
-manual, and on a machine with both engines installed it compares two of them
-independently. The `moon check --target wasm` and the `moon test` on the Wasm
-backend are **not** in CI: they are listed here because they were run by hand,
-not because CI depends on them. `verify_static_analysis.ps1` is not in CI
-either: it needs the registry and an analyzer build, and its counts are only
-meaningful against the pinned coordinates in the baseline file.
+**Which of them CI runs.** The CI workflow (`.github/workflows/ci.yml`) now
+has **eight jobs**. The three-platform `test` matrix runs `moon check --target
+native`, `moon test --target native`, both release builds and
+`bash scripts/test_linux.sh` on Linux; `verify` runs `moon fmt --check` and the
+`moon info` diff. Four Windows jobs cover the runtime: `runtime-windows`
+builds `lpvirt.dll` and runs every harness with `-Consume`; `virtual-bundle`
+builds the release CLI plus the runtime and runs
+`scripts/verify_virtual_bundle.ps1`, the leg that asserts the shipping path;
+`runtime-verifiers` runs seven scripts in a deliberate order
+(`child_follow`, `pe_features`, `fallback_chain`, `ntdll_spike`,
+`com_activation`, `thin_launcher`, `static_analysis`); and `zero-disk-verifier`
+uses its own build because it shares and deletes the same `payload.dll` fixture
+as `fallback_chain`. All nine `scripts/verify_*.ps1` gates therefore run in CI;
+run `45970403038` was green end to end. The verifier's AV comparisons still
+report **skipped** on a runner, because there is no engine to compare against;
+that retest stays manual, and on a machine with both engines installed it
+compares two of them independently. The `moon check --target wasm` and the
+`moon test` on the Wasm backend are **not** in CI: they are listed here because
+they were run by hand, not because CI depends on them.
 
 ## Used By
 
