@@ -136,3 +136,52 @@ not a defect of the code, and the code is not to be bent to satisfy it.
   underscore (`_timeout_ms`): that is the convention the compiler
   understands, it silences the analyzer without changing the interface, and
   it says "deliberately unused" where a `let _ =` would only hide it.
+- **A slice whose start is a variable.** `moonbit_static_analysis` reads the
+  `name:` inside a slice as a type annotation and gives up with *"expected
+  type name"*, so `body[pos:]` does not parse and the file is reported as
+  `NOTPARSE` — silently unanalysed, while the summary still says
+  `actionable=0`. A constant start (`body[0:]`, `body[0:body.length()]`)
+  parses. Build the range with a method instead:
+  `data.exact_view(start=from + pos, end=to)` — zero-copy, bounds-checked,
+  and an empty range is allowed.
+
+## The release publishes as a GitHub App, not as a person
+
+The release workflow does not upload assets with `GITHUB_TOKEN`. It mints a
+short-lived **GitHub App token** and uploads with that, and `GITHUB_TOKEN`
+stays read-only. The `release` job is gated by the **`release` environment**,
+which carries the App's `RELEASE_APP_CLIENT_ID` (a variable) and
+`RELEASE_APP_PRIVATE_KEY` (a secret). The daily *Audit release assets*
+workflow reads the repository variable **`RELEASE_APP_LOGIN`**, which is the
+App's bot login (`<app-slug>[bot]`).
+
+As of 2026-11-29 the repository holds the `release` environment (required
+reviewer `riantr`, deployment restricted to the `v*` tag) and the *Protect
+release tags* ruleset (`refs/tags/v*`: no deletion, no force push, admins may
+bypass). **The App itself is not created yet**, so a release from master
+fails at *release automation is not configured* until it exists, is installed
+on this repository, and its Client ID, private key and bot login are set.
+Re-checked on 2026-12-12: still no repository variable, no environment variable
+and no environment secret, and no App installation on this repository.
+
+Three things about that setup are worth knowing before the next release:
+
+- The environment has a **required reviewer**, so every release waits for an
+  approval, and because the environment only allows the `v*` tag, a
+  `workflow_dispatch` release is refused. A release is triggered by pushing
+  the tag.
+- The audit compares **every asset's uploader** with `RELEASE_APP_LOGIN`. The
+  releases up to v0.1.31 were published with `GITHUB_TOKEN`, so their assets
+  say `github-actions[bot]`; the audit only turns green once a release has
+  been published by the App.
+- `RELEASE_APP_LOGIN` wants the **App's** login, not `github-actions[bot]`:
+  the second would pass the audit today and fail every release after it.
+- The audit job has **no checkout step**, so `gh release view` cannot work out
+  the repository from a git remote and dies with *not a git repository*. It has
+  to ask the API (`gh api repos/$GITHUB_REPOSITORY/releases/latest`). The same
+  trap does not bite `release.yml`, because that job checks out the repository
+  before it calls `gh`. The audit's third step had never run in production
+  before 2026-12-12: every earlier run died at the configuration gate, so the
+  variable being right was never enough to make it pass.
+
+The checklist for the whole setup is `GITHUB_RELEASE_SETUP_CHECKLIST.md`.
