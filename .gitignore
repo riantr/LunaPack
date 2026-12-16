@@ -20,3 +20,6 @@ build/
 *.exp
 *.pdb
 *.ilk
+
+# Private keys: the release App's .pem must never enter the tree
+*.pem
