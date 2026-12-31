@@ -353,6 +353,15 @@ native` 213/213, and every new flag verified on a real binary - the checksum
 against `Get-FileHash`, the remote verify against an intact and a truncated
 download, the icon against an application with and without a readable icon,
 and the version against `moon.mod`.
+- **Studio moves to Proton 0.12.2.** All three Studio modules and the
+  `build-studio` job now pin `proton`/`proton_contract`/`proton_client`/
+  `proton_rabbita`/`proton_cli` 0.12.2; `warren` stays at 0.4.5. The 0.1.32
+  release failed in CI at "Install the locked Studio tools": the newest
+  toolchain on the runner refused `proton_cli@0.10.0` (the module's `is-main`
+  metadata no longer satisfies the install check), while 0.12.2 installs and
+  builds cleanly - locally and, with this change, on the runner. All three
+  Studio modules type-check against the new pins (209, 81 and 2 tasks, 0
+  errors).
 
 ### What changed in 0.1.31
 

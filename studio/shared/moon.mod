@@ -3,7 +3,7 @@ name = "riantr/LunaPackGUI_shared"
 version = "0.1.0"
 
 import {
-  "moonbit-community/proton_contract@0.10.0",
+  "moonbit-community/proton_contract@0.12.2",
 }
 
 license = "Apache-2.0"

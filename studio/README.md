@@ -1,7 +1,7 @@
 # LunaPack Studio
 
 The graphical front end of [LunaPack](https://github.com/riantr/LunaPack),
-built with `proton_cli` 0.10.0 and `moonbit-community/rabbita`. The frontend is
+built with `proton_cli` 0.12.2 and `moonbit-community/rabbita`. The frontend is
 a Rabbita app served by Warren; the backend is a native Proton app that starts
 the LunaPack CLI and returns its output to the window.
 
@@ -60,17 +60,17 @@ cache and the source respectively.
 
 | Component | Version |
 |---|---|
-| `moonbit-community/proton_cli` | 0.10.0 |
+| `moonbit-community/proton_cli` | 0.12.2 |
 | `moonbit-community/warren` | 0.4.5 |
-| `moonbit-community/proton` | 0.10.0 |
-| `moonbit-community/proton_contract` | 0.10.0 |
-| `moonbit-community/proton_client` | 0.10.0 |
-| `moonbit-community/proton_rabbita` | 0.10.0 |
+| `moonbit-community/proton` | 0.12.2 |
+| `moonbit-community/proton_contract` | 0.12.2 |
+| `moonbit-community/proton_client` | 0.12.2 |
+| `moonbit-community/proton_rabbita` | 0.12.2 |
 | `moonbit-community/rabbita` | 0.16.4 |
 | `moonbitlang/async` | 0.22.5 |
 | LunaPack / Studio release | 0.1.32 |
 
-Proton 0.10.0 requires lockstep versions. Do not mix a 0.9.x CLI with 0.10.0
+Proton 0.12.2 requires lockstep versions. Do not mix a 0.10.x CLI with 0.12.2
 modules: both the CLI and the modules use the cascade `..config(...)` form and
 explicit `registrar.bind(...)` command bindings, and a version mismatch is
 rejected before the window starts.
@@ -100,7 +100,7 @@ tested by a plain native test binary.
 ```sh
 moon update
 moon install moonbit-community/warren@0.4.5
-moon install moonbit-community/proton_cli@0.10.0
+moon install moonbit-community/proton_cli@0.12.2
 proton_cli setup          # CEF runtime + Proton subprocess (once)
 proton_cli doctor         # expect 0 errors, 0 warnings
 
