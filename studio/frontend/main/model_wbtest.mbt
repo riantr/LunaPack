@@ -19,7 +19,7 @@ test "the initial model is empty and ready" {
   assert_eq(model.input_exe, "")
   assert_eq(model.output_exe, "")
   assert_eq(model.same_as_input, false)
-  assert_eq(model.tab, "files")
+  assert_eq(model.tab, "input")
   assert_eq(model.busy, false)
   assert_eq(model.virtual_enabled, false)
   assert_eq(model.virtual_root, "C:\\virt")

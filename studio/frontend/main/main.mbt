@@ -107,7 +107,8 @@ fn initial_model() -> Model {
     virtual_temp: "",
     registry_json: "[]",
     runtime_image: "",
-    tab: "files",
+    // The first page a packer window opens on, Input, is the first one here.
+    tab: "input",
     menu: "",
     folders: [],
     selected: -1,
@@ -809,28 +810,72 @@ fn banner() -> Html {
 }
 
 ///|
-fn tab_button(
+
+///|
+/// A group of the navigation tree, as the packer windows draw the powerful
+/// feature areas of their windows: ``SETTINGS'', ``VIRTUAL BOX'' and so on.
+fn nav_group(label : String) -> Html {
+  div(class="tree-line tree-root", [
+    span(class="caret", "▾"),
+    span(class="nav-group-text", label),
+  ])
+}
+
+///|
+/// A group this tool does not have: shown, greyed out, and marked with the
+/// cross the packer windows use. A feature that is hidden says nothing; a
+/// feature that is shown and marked says the tool knows about it.
+fn nav_group_disabled(label : String) -> Html {
+  div(class="tree-line tree-root is-disabled", [
+    span(class="caret", "▾"),
+    span(class="nav-group-text", label),
+    span(class="feature-cross", "✗"),
+  ])
+}
+
+///|
+/// One page of the navigation tree. The row of the page that is showing is
+/// highlighted, as in the packer windows.
+fn nav_item(
   emit : Emit[Msg],
   label : String,
   key : String,
   active : String,
 ) -> Html {
-  button(
-    type_="button",
-    class=if active == key { "tab is-active" } else { "tab" },
+  div(
+    class=if active == key {
+      "tree-line tree-level1 is-selected"
+    } else {
+      "tree-line tree-level1"
+    },
     on_click=emit(TabChanged(key)),
-    label,
+    [span(class="caret", ""), span(class="tree-text", label)],
   )
 }
 
 ///|
-fn tab_strip(emit : Emit[Msg], model : Model) -> Html {
-  div(class="tabs", [
-    tab_button(emit, "Files", "files", model.tab),
-    tab_button(emit, "Virtual", "virtual", model.tab),
-    tab_button(emit, "Packaging", "packaging", model.tab),
-    tab_button(emit, "Storage", "storage", model.tab),
-    tab_button(emit, "Options", "options", model.tab),
+/// The navigation tree on the left: the pages this tool has, grouped the way
+/// the packer windows group them, and the groups it does not have shown and
+/// marked. The groups are drawn for what they say about the tool's reach; a
+/// sub-item that would open an empty page is not drawn at all.
+fn nav_tree(emit : Emit[Msg], model : Model) -> Html {
+  div(class="nav-tree", [
+    nav_group("SETTINGS"),
+    nav_item(emit, "Input", "input", model.tab),
+    nav_group("VIRTUAL BOX"),
+    nav_item(emit, "Virtual layer", "virtual", model.tab),
+    nav_item(emit, "Registry", "registry", model.tab),
+    nav_item(emit, "Files", "files", model.tab),
+    nav_item(emit, "Packaging", "packaging", model.tab),
+    nav_group("STORAGE"),
+    nav_item(emit, "Compression", "storage", model.tab),
+    nav_group("OPTIONS"),
+    nav_item(emit, "Toolchain", "toolchain", model.tab),
+    nav_item(emit, "Process output", "log", model.tab),
+    nav_group_disabled("REGISTRATION FEATURES"),
+    nav_group_disabled("CHECK-UP"),
+    nav_group_disabled("PROTECTION FEATURES"),
+    nav_group_disabled("TRIAL CONTROL"),
   ])
 }
 
@@ -954,6 +999,19 @@ fn virtual_panel(emit : Emit[Msg], model : Model) -> Html {
       emit.map(text => RuntimeChanged(text)),
       emit(BrowseRuntime),
     ),
+    p(
+      class="info-text",
+      "A virtual bundle stores its entries raw or gzip and must use " +
+      "lpvhost.exe as the launcher; encryption is not available in this " +
+      "mode. The layer itself is a preview: the fixtures pass, and the " +
+      "limits of the I/O layer are the ones to read before shipping it.",
+    ),
+  ])
+}
+
+///|
+fn registry_panel(emit : Emit[Msg], model : Model) -> Html {
+  div(class="settings-panel", [
     div(class="setting-row", [
       div(class="setting-label", "Registry seeds"),
       textarea(
@@ -969,9 +1027,8 @@ fn virtual_panel(emit : Emit[Msg], model : Model) -> Html {
       class="info-text",
       "Seeds are JSON: an array of values, or an object with a \"values\" " +
       "array. Each value has root (hkcr/hkcu/hklm), key, name, kind " +
-      "(sz/expand_sz/dword/binary) and value/number/data. Virtual bundles " +
-      "store entries without compression and must use lpvhost.exe as the " +
-      "launcher; encryption is not available in this mode.",
+      "(sz/expand_sz/dword/binary) and value/number/data. The values are " +
+      "seeded before the program starts and belong to the virtual layer.",
     ),
   ])
 }
@@ -1023,7 +1080,7 @@ fn storage_panel(emit : Emit[Msg], model : Model) -> Html {
 }
 
 ///|
-fn options_panel(emit : Emit[Msg], model : Model) -> Html {
+fn toolchain_panel(emit : Emit[Msg], model : Model) -> Html {
   div(class="settings-panel", [
     setting_path_row(
       "LunaPack CLI",
@@ -1039,6 +1096,18 @@ fn options_panel(emit : Emit[Msg], model : Model) -> Html {
       emit.map(text => LauncherChanged(text)),
       emit(BrowseLauncher),
     ),
+    p(
+      class="info-text",
+      "The CLI is the program that does the work; the launcher is the " +
+      "stub the bundle starts from. Both are filled in automatically when " +
+      "one is found next to this window.",
+    ),
+  ])
+}
+
+///|
+fn log_panel(emit : Emit[Msg], model : Model) -> Html {
+  div(class="settings-panel", [
     div(class="log-row", [
       div(class="setting-label", "Process output"),
       button(
@@ -1064,10 +1133,13 @@ fn panel_body(emit : Emit[Msg], model : Model) -> Html {
   div(class="panel-body", [
     match model.tab {
       "virtual" => virtual_panel(emit, model)
+      "registry" => registry_panel(emit, model)
       "packaging" => packaging_panel(emit, model)
       "storage" => storage_panel(emit, model)
-      "options" => options_panel(emit, model)
-      _ => tree_panel(emit, model)
+      "toolchain" => toolchain_panel(emit, model)
+      "log" => log_panel(emit, model)
+      "files" => tree_panel(emit, model)
+      _ => top_section(emit, model)
     },
   ])
 }
@@ -1082,19 +1154,6 @@ fn actions(emit : Emit[Msg]) -> Html {
       class="action",
       on_click=emit(RemoveFolder),
       "Remove",
-    ),
-    span(class="spacer", ""),
-    button(
-      type_="button",
-      class="action",
-      on_click=emit(TabChanged("storage")),
-      "Files Options",
-    ),
-    button(
-      type_="button",
-      class="action",
-      on_click=emit(TabChanged("virtual")),
-      "Virtual Layer",
     ),
   ])
 }
@@ -1115,11 +1174,14 @@ fn notice(model : Model) -> Html {
 fn help_topic(tab : String) -> (String, String) {
   let base = "https://github.com/riantr/LunaPack/blob/master/README.mbt.md"
   match tab {
-    "virtual" => ("Virtual", base + "#virtual-bundles-windows-x64")
+    "virtual" => ("Virtual layer", base + "#virtual-bundles-windows-x64")
+    "registry" => ("Registry", base + "#virtual-bundles-windows-x64")
+    "files" => ("Files", base)
     "packaging" => ("Packaging", base + "#the-bundle")
-    "storage" => ("Storage", base + "#compression")
-    "options" => ("Options", base + "#options")
-    _ => ("Files", base)
+    "storage" => ("Compression", base + "#compression")
+    "toolchain" => ("Toolchain", base + "#the-launcher")
+    "log" => ("Process output", base + "#the-subcommands")
+    _ => ("Input", base)
   }
 }
 
@@ -1162,14 +1224,28 @@ fn footer(emit : Emit[Msg], model : Model) -> Html {
 fn view(emit : Emit[Msg], model : Model) -> Html {
   div(class="window", [
     menu_bar(emit, model),
-    top_section(emit, model),
     banner(),
     notice(model),
     div(class="work-area", [
-      tab_strip(emit, model),
-      panel_body(emit, model),
-      div(class="hint", "Drag files and folders to the Virtual Box Files tree"),
-      actions(emit),
+      nav_tree(emit, model),
+      div(class="panel-column", [
+        panel_body(emit, model),
+        if model.tab == "files" {
+          div(
+            class="hint",
+            "Drag files and folders to the Virtual Box Files tree",
+          )
+        } else {
+          @html.nothing
+        },
+        // The folder buttons belong to the Files page; every other page is
+        // a form, and a row of folder actions under a form is noise.
+        if model.tab == "files" {
+          actions(emit)
+        } else {
+          @html.nothing
+        },
+      ]),
     ]),
     footer(emit, model),
   ])

@@ -367,8 +367,13 @@ and the version against `moon.mod`.
   check keeps the output on the input path, a ``no backup file'' feature and
   an ``extract product information from file resources'' feature are shown and
   marked with the cross rather than hidden, and Name/Version moved into the
-  ``Product Information'' box on the Input tab. The footer says which help
-  topic the current tab maps to. Two follow-ups come with the Proton update:
+  ``Product Information'' box on the Input tab. The horizontal tab strip is
+  now the **navigation tree of The Enigma Protector**: pages grouped as
+  SETTINGS, VIRTUAL BOX, STORAGE and OPTIONS, the showing page highlighted,
+  and the groups this tool does not have - REGISTRATION FEATURES, CHECK-UP,
+  PROTECTION FEATURES, TRIAL CONTROL - shown and marked with the cross. The
+  footer says which help topic the current page maps to. Two follow-ups come
+  with the Proton update:
   the ``before_dev'' hook in `proton.project.json` is now the `program`/`args`
   object Proton 0.12.2 reads (`before_build` stays a command line), and the
   hook is also what unblocked a local `proton_cli build` of this tree.
