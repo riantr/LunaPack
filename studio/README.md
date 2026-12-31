@@ -15,10 +15,12 @@ The layout follows the classic Enigma Virtual Box style: an input/output file
 pair, an information banner, a navigation tree, a virtual-files tree, folder
 actions, and a `Process` button. The navigation on the left follows **The
 Enigma Protector**: the pages are grouped as `SETTINGS`, `VIRTUAL BOX`,
-`STORAGE` and `OPTIONS`, the page that is showing is highlighted, and the
-groups this tool does not have - `REGISTRATION FEATURES`, `CHECK-UP`,
-`PROTECTION FEATURES`, `TRIAL CONTROL` - are shown and marked with the cross
-rather than hidden. The Input page follows the Protector input form: the two
+`STORAGE` and `OPTIONS`, the page that is showing is highlighted, clicking a
+group name folds its pages away or opens them again, and the groups this
+tool does not have - `REGISTRATION FEATURES`, `CHECK-UP`, `PROTECTION
+FEATURES`, `TRIAL CONTROL` - are shown and marked with the cross rather than
+hidden. The `Virtual layer` and `Registry` pages carry a `preview` badge,
+the same maturity the `--help` text gives the virtual flags. The Input page follows the Protector input form: the two
 path fields, the ``Output file name is same as input file'' check (the output
 then follows the input), the unchecked ``Do not create backup (.bak) files''
 feature marked with the cross, and the ``Product Information'' box with Name

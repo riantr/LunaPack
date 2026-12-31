@@ -20,6 +20,7 @@ test "the initial model is empty and ready" {
   assert_eq(model.output_exe, "")
   assert_eq(model.same_as_input, false)
   assert_eq(model.tab, "input")
+  assert_eq(model.collapsed.length(), 0)
   assert_eq(model.busy, false)
   assert_eq(model.virtual_enabled, false)
   assert_eq(model.virtual_root, "C:\\virt")
@@ -38,6 +39,21 @@ test "same-as-input keeps the output in step with the input" {
   let back = toggled_same_as_input(on)
   assert_eq(back.same_as_input, false)
   assert_eq(back.output_exe, "a.exe")
+}
+
+///|
+test "toggling a group folds it shut and opens it again" {
+  let open = initial_model()
+  let folded = toggled_collapsed(open, "VIRTUAL BOX")
+  assert_eq(folded.collapsed.length(), 1)
+  assert_eq(folded.collapsed.contains("VIRTUAL BOX"), true)
+  let reopened = toggled_collapsed(folded, "VIRTUAL BOX")
+  assert_eq(reopened.collapsed.length(), 0)
+  let two = toggled_collapsed(toggled_collapsed(open, "STORAGE"), "OPTIONS")
+  assert_eq(two.collapsed.length(), 2)
+  let only = toggled_collapsed(two, "STORAGE")
+  assert_eq(only.collapsed.length(), 1)
+  assert_eq(only.collapsed.contains("OPTIONS"), true)
 }
 
 ///|

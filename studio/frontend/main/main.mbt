@@ -40,6 +40,8 @@ struct Model {
   registry_json : String
   runtime_image : String
   tab : String
+  // The groups of the navigation tree that are folded shut, by name.
+  collapsed : Array[String]
   menu : String
   folders : Array[String]
   selected : Int32
@@ -68,6 +70,7 @@ enum Msg {
   RegistryJsonChanged(String)
   RuntimeChanged(String)
   TabChanged(String)
+  GroupToggled(String)
   MenuToggled(String)
   BrowseInput
   BrowseOutput
@@ -109,6 +112,7 @@ fn initial_model() -> Model {
     runtime_image: "",
     // The first page a packer window opens on, Input, is the first one here.
     tab: "input",
+    collapsed: [],
     menu: "",
     folders: [],
     selected: -1,
@@ -293,6 +297,26 @@ fn followed_output(model : Model, input : String) -> String {
 }
 
 ///|
+/// The model with a group of the navigation tree folded shut, or unfolded
+/// again. A group that is not in the list is open, so a new group unfolds by
+/// itself and the list only carries what has been closed.
+fn toggled_collapsed(model : Model, group : String) -> Model {
+  let out : Array[String] = []
+  let mut removed = false
+  for name in model.collapsed {
+    if name == group {
+      removed = true
+    } else {
+      out.push(name)
+    }
+  }
+  if !removed {
+    out.push(group)
+  }
+  { ..model, collapsed: out, }
+}
+
+///|
 /// The model with the ``same as input'' box flipped. Turning it on makes the
 /// output take the input; turning it off leaves the output where it is.
 fn toggled_same_as_input(model : Model) -> Model {
@@ -364,6 +388,8 @@ fn update(model : Model, msg : Msg, emit : Emit[Msg]) -> (Model, Cmd) {
       ({ ..model, registry_json: text, }, @rabbita.none)
     RuntimeChanged(text) => ({ ..model, runtime_image: text, }, @rabbita.none)
     TabChanged(tab) => ({ ..model, tab, menu: "", }, @rabbita.none)
+    GroupToggled(group) =>
+      ({ ..toggled_collapsed(model, group), menu: "", }, @rabbita.none)
     MenuToggled(key) =>
       (
         { ..model, menu: if model.menu == key { "" } else { key }, },
@@ -597,6 +623,27 @@ fn menu_dropdown(emit : Emit[Msg], key : String) -> Html {
           "Process",
         ),
       ])
+    "tools" =>
+      div(class="menu-dropdown", [
+        button(
+          type_="button",
+          class="menu-item",
+          on_click=emit(TabChanged("log")),
+          "Process output",
+        ),
+        button(
+          type_="button",
+          class="menu-item",
+          on_click=emit(TabChanged("storage")),
+          "Compression",
+        ),
+        hr(),
+        a(
+          href="https://github.com/riantr/LunaPack",
+          class="menu-item",
+          "Help topic",
+        ),
+      ])
     "language" =>
       div(class="menu-dropdown", [
         button(
@@ -644,6 +691,7 @@ fn menu_slot(
 fn menu_bar(emit : Emit[Msg], model : Model) -> Html {
   div(class="menubar", [
     menu_slot(emit, model, "File", "file"),
+    menu_slot(emit, model, "Tools", "tools"),
     menu_slot(emit, model, "Language", "language"),
     menu_slot(emit, model, "Help", "help"),
     span(class="menu-title", "LunaPack Studio"),
@@ -812,12 +860,12 @@ fn banner() -> Html {
 ///|
 
 ///|
-/// A group of the navigation tree, as the packer windows draw the powerful
-/// feature areas of their windows: ``SETTINGS'', ``VIRTUAL BOX'' and so on.
-fn nav_group(label : String) -> Html {
-  div(class="tree-line tree-root", [
-    span(class="caret", "▾"),
-    span(class="nav-group-text", label),
+/// The heading of one group of the navigation tree. Clicking it folds the
+/// group shut or opens it again, as the packer windows do.
+fn nav_group_header(emit : Emit[Msg], group : String, folded : Bool) -> Html {
+  div(class="tree-line tree-root", on_click=emit(GroupToggled(group)), [
+    span(class="caret", if folded { "▸" } else { "▾" }),
+    span(class="nav-group-text", group),
   ])
 }
 
@@ -827,7 +875,7 @@ fn nav_group(label : String) -> Html {
 /// feature that is shown and marked says the tool knows about it.
 fn nav_group_disabled(label : String) -> Html {
   div(class="tree-line tree-root is-disabled", [
-    span(class="caret", "▾"),
+    span(class="caret", "▸"),
     span(class="nav-group-text", label),
     span(class="feature-cross", "✗"),
   ])
@@ -854,24 +902,72 @@ fn nav_item(
 }
 
 ///|
+/// One page that is not stable yet: the row carries the maturity label the
+/// `--help` text gives the same feature, so the window and the command line
+/// say the same thing about it.
+fn nav_item_badge(
+  emit : Emit[Msg],
+  label : String,
+  key : String,
+  active : String,
+  badge : String,
+) -> Html {
+  div(
+    class=if active == key {
+      "tree-line tree-level1 is-selected"
+    } else {
+      "tree-line tree-level1"
+    },
+    on_click=emit(TabChanged(key)),
+    [
+      span(class="caret", ""),
+      span(class="tree-text", label),
+      span(class="nav-badge", badge),
+    ],
+  )
+}
+
+///|
+/// One foldable group: its heading, and its pages unless it is folded shut.
+fn nav_section(
+  emit : Emit[Msg],
+  model : Model,
+  group : String,
+  items : Array[Html],
+) -> Html {
+  let folded = model.collapsed.contains(group)
+  let rows : Array[Html] = [nav_group_header(emit, group, folded)]
+  if !folded {
+    for item in items {
+      rows.push(item)
+    }
+  }
+  div(class="nav-section", rows)
+}
+
+///|
 /// The navigation tree on the left: the pages this tool has, grouped the way
 /// the packer windows group them, and the groups it does not have shown and
 /// marked. The groups are drawn for what they say about the tool's reach; a
 /// sub-item that would open an empty page is not drawn at all.
 fn nav_tree(emit : Emit[Msg], model : Model) -> Html {
-  div(class="nav-tree", [
-    nav_group("SETTINGS"),
-    nav_item(emit, "Input", "input", model.tab),
-    nav_group("VIRTUAL BOX"),
-    nav_item(emit, "Virtual layer", "virtual", model.tab),
-    nav_item(emit, "Registry", "registry", model.tab),
+  let settings = [nav_item(emit, "Input", "input", model.tab)]
+  let virtual_box = [
+    nav_item_badge(emit, "Virtual layer", "virtual", model.tab, "preview"),
+    nav_item_badge(emit, "Registry", "registry", model.tab, "preview"),
     nav_item(emit, "Files", "files", model.tab),
     nav_item(emit, "Packaging", "packaging", model.tab),
-    nav_group("STORAGE"),
-    nav_item(emit, "Compression", "storage", model.tab),
-    nav_group("OPTIONS"),
+  ]
+  let storage = [nav_item(emit, "Compression", "storage", model.tab)]
+  let options = [
     nav_item(emit, "Toolchain", "toolchain", model.tab),
     nav_item(emit, "Process output", "log", model.tab),
+  ]
+  div(class="nav-tree", [
+    nav_section(emit, model, "SETTINGS", settings),
+    nav_section(emit, model, "VIRTUAL BOX", virtual_box),
+    nav_section(emit, model, "STORAGE", storage),
+    nav_section(emit, model, "OPTIONS", options),
     nav_group_disabled("REGISTRATION FEATURES"),
     nav_group_disabled("CHECK-UP"),
     nav_group_disabled("PROTECTION FEATURES"),

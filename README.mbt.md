@@ -370,8 +370,12 @@ and the version against `moon.mod`.
   ``Product Information'' box on the Input tab. The horizontal tab strip is
   now the **navigation tree of The Enigma Protector**: pages grouped as
   SETTINGS, VIRTUAL BOX, STORAGE and OPTIONS, the showing page highlighted,
-  and the groups this tool does not have - REGISTRATION FEATURES, CHECK-UP,
-  PROTECTION FEATURES, TRIAL CONTROL - shown and marked with the cross. The
+  group headings that fold their pages away, and the groups this tool does
+  not have - REGISTRATION FEATURES, CHECK-UP, PROTECTION FEATURES, TRIAL
+  CONTROL - shown and marked with the cross. The virtual pages carry the
+  same `preview` label the virtual flags have in `--help`, and the menu bar
+  gains a `Tools` menu that jumps to Process output, Compression and the
+  help topic. The
   footer says which help topic the current page maps to. Two follow-ups come
   with the Proton update:
   the ``before_dev'' hook in `proton.project.json` is now the `program`/`args`
