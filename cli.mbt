@@ -147,14 +147,14 @@ fn file_dirs_of(flags : Array[Flag]) -> Array[String] {
 /// neither is a mistake, and `file_dirs_of` reads the two as one flag.
 fn known_flags() -> Array[String] {
   [
-    "Files", "GUI", "arch", "at", "cli", "compression", "compression-method", "days",
-    "encryption", "encryption-method", "expected-sha256", "extracted", "features",
-    "files", "gui", "i", "input", "input-exe", "input-file", "launcher", "machine",
-    "machine-id", "name", "no-auto-deps", "not-after", "not-before", "o", "os", "output",
-    "output-exe", "output-file", "passphrase", "passphrase-file", "post-install",
-    "pre-install", "public-key", "registry", "runtime", "secret-key", "serial", "signature",
-    "skip-scripts", "subject", "version", "virtual", "virtual-root", "virtual-temp",
-    "no-virtual",
+    "Files", "GUI", "arch", "at", "checksum-file", "cli", "compression", "compression-method",
+    "days", "encryption", "encryption-method", "expected-sha256", "extracted", "features",
+    "files", "gui", "i", "icon-verify", "input", "input-exe", "input-file", "launcher",
+    "machine", "machine-id", "name", "no-auto-deps", "not-after", "not-before", "o",
+    "os", "output", "output-exe", "output-file", "passphrase", "passphrase-file",
+    "post-install", "pre-install", "public-key", "registry", "remote-url", "runtime",
+    "secret-key", "serial", "signature", "skip-scripts", "subject", "version", "version-file",
+    "virtual", "virtual-root", "virtual-temp", "no-virtual",
   ]
 }
 
@@ -218,6 +218,234 @@ fn require_output(output : String, flag_name : String) -> String raise {
     fail("the output path is empty: " + flag_name + " must name a file")
   }
   output
+}
+
+///|
+/// `text` with the spaces at both ends taken off.
+fn strip_spaces(text : String) -> String {
+  let mut start = 0
+  let mut end = text.length()
+  while start < end {
+    let c = text[start]
+    if c == ' ' || c == '\t' || c == '\r' {
+      start = start + 1
+    } else {
+      break
+    }
+  }
+  while end > start {
+    let c = text[end - 1]
+    if c == ' ' || c == '\t' || c == '\r' {
+      end = end - 1
+    } else {
+      break
+    }
+  }
+  text[start:end].to_owned()
+}
+
+///|
+/// The version of a project file: the value of its `version` field.
+///
+/// `--version-file` names a `moon.mod` (or any file that says
+/// `version = "1.2.3"`), so that a build does not have to lift the version
+/// out of the file by hand before it packs. A field that is not there is an
+/// error: a version that quietly became 0.1.0 is worse than one that stops
+/// the command.
+async fn version_from_file(path : String) -> String {
+  let text = read_text_file(path) catch {
+    err => fail("cannot read --version-file " + path + ": " + err.to_string())
+  }
+  for line in text.split("\n") {
+    let t = strip_spaces(line.to_owned())
+    if t.has_prefix("version") {
+      let eq = t.find("=")
+      match eq {
+        Some(pos) => {
+          let v = strip_spaces(t[pos + 1:].to_owned())
+          if v.length() >= 2 && v[0] == '"' {
+            return v[1:v.length() - 1].to_owned()
+          }
+          return v
+        }
+        None => ()
+      }
+    }
+  }
+  fail("--version-file " + path + " carries no version field")
+}
+
+///|
+/// Write the SHA-256 checksum of the file at `path` to `checksum_path`.
+///
+/// One line, the digest, two spaces, the name of the file - the shape
+/// `sha256sum -c` and the release tooling of a host read. A release that
+/// carries its checksum needs no script of its own: the command that made
+/// the file writes it next to the command that uploads it.
+async fn write_checksum_file(path : String, checksum_path : String) -> Unit {
+  let digest = sha256_hex(@fs.read_binary(path))
+  @fs.write_text(checksum_path, digest + "  " + basename(path) + "\n")
+  println("wrote the checksum of " + basename(path) + " to " + checksum_path)
+}
+
+///|
+/// The steps that come after a file was written, from the flags.
+///
+/// `--checksum-file` writes the checksum of the file that was produced, and
+/// `--icon-verify` reads the icon of a bundle back out of the written file.
+async fn after_written(
+  path : String,
+  source_exe : String,
+  flags : Array[Flag],
+) -> Unit {
+  let checksum_path = flag_value(flags, "checksum-file")
+  if checksum_path != "" {
+    write_checksum_file(path, checksum_path)
+  }
+  if flag_has(flags, "icon-verify") && source_exe != "" {
+    // An application whose icon cannot be read is not an application
+    // without one: the bundle keeps the icon of the launcher in that
+    // case, and "icon verified" over nothing is a lie.
+    if !source_has_icon(source_exe) {
+      println(
+        "the application carries no icon resource this tool can read: nothing was verified",
+      )
+    } else if !icon_roundtrip(source_exe, path) {
+      fail(
+        "the icon of the application did not make it into the bundle: " + path,
+      )
+    } else {
+      println("icon verified: " + path + " carries the icon of " + source_exe)
+    }
+  }
+}
+
+///|
+/// Does the application at `source` carry an icon resource this tool can
+/// read?
+///
+/// An icon that cannot be read is not an icon that is absent: a bundle
+/// made from such an application keeps the icon of the launcher, and the
+/// honest answer to `--icon-verify` there is that there was nothing to
+/// verify.
+async fn source_has_icon(source : String) -> Bool {
+  let a = @fs.read_binary(source) catch { _ => return false }
+  let sa = parse_pe(a) catch { _ => return false }
+  match extract_icon(sa) {
+    Some(_) => true
+    None => false
+  }
+}
+
+///|
+/// Does the bundle at `target` carry the icon resource of the application at
+/// `source`?
+///
+/// The icon is written with the Windows resource API, which rewrites the file
+/// it writes into, so the resource is read back from the written file and
+/// compared with the one it was copied from. A bundle whose icon did not
+/// arrive is refused here, at the command line that made it, rather than by
+/// somebody who finds the launcher's icon on their desktop.
+async fn icon_roundtrip(source : String, target : String) -> Bool {
+  let a = @fs.read_binary(source) catch { _ => return false }
+  let b = @fs.read_binary(target) catch { _ => return false }
+  let sa = parse_pe(a) catch { _ => return false }
+  let sb = parse_pe(b) catch { _ => return false }
+  let ia = extract_icon(sa)
+  match ia {
+    None => false
+    Some((gid, group, icons)) =>
+      match extract_icon(sb) {
+        None => false
+        Some((gid2, group2, icons2)) => {
+          if gid != gid2 || group != group2 || icons.length() != icons2.length() {
+            return false
+          }
+          let mut ok = true
+          let mut i = 0
+          while i < icons.length() && ok {
+            if icons[i] != icons2[i] {
+              ok = false
+            }
+            i = i + 1
+          }
+          ok
+        }
+      }
+  }
+}
+
+///|
+/// The value of a header of a response, or "".
+fn header_value_of(header : @http.ResponseHeader, key : String) -> String {
+  match header.headers.get(key) {
+    Some(v) => v
+    None => ""
+  }
+}
+
+///|
+/// Download the package at `url` and write it to a file the verification can
+/// read.
+///
+/// The bytes are written as they arrive, so a download that is cut short
+/// leaves a short file, and the verification that follows says so - which is
+/// the point: a package that arrived damaged is refused by the tool that
+/// unpacks it, not by an error page of a host.
+///
+/// This is a native feature: it needs a runtime that can open a socket, so
+/// the WebAssembly build of the tool refuses the flag rather than failing on
+/// the first byte.
+async fn downloaded_package(url : String) -> String {
+  if !is_native_target() {
+    fail(
+      "--remote-url needs a native runtime: the WebAssembly build of this tool cannot open a socket",
+    )
+  }
+  let dir = @fs.tmpdir(prefix="lunapack")
+  let path = dir + "/download.bin"
+  // A download that stops half way leaves a short file behind: it is
+  // removed when the download fails, because the verification that follows
+  // would refuse it anyway, and a partial file in the temporary folder of
+  // the system is a file nobody asked for.
+  let file = @fs.open(path, mode=WriteOnly, create_mode=CreateOrTruncate)
+  errdefer @fs.remove(path, allow_missing=true)
+  let mut current = url
+  let mut hops = 0
+  while hops < 6 {
+    let (header, conn) = @http.get_stream(current)
+    let code = header.code
+    if code >= 300 && code < 400 {
+      let location = header_value_of(header, "location")
+      conn.skip_response_body()
+      conn.close()
+      if !location.has_prefix("http") {
+        fail(
+          "the download of " +
+          url +
+          " redirected to " +
+          location +
+          ", which is not an address this tool can follow",
+        )
+      }
+      current = location
+      hops = hops + 1
+      continue
+    }
+    if code != 200 {
+      conn.close()
+      fail("the download of " + url + " returned HTTP " + code.to_string())
+    }
+    let mut chunk = conn.read()
+    while chunk is Some(bytes) {
+      file.write(bytes)
+      chunk = conn.read()
+    }
+    file.close()
+    conn.close()
+    return path
+  }
+  fail("too many redirects while downloading " + url)
 }
 
 ///|
@@ -347,9 +575,19 @@ async fn build_options(flags : Array[Flag]) -> PackOptions {
     compression = flag_value(flags, "compression")
   }
   let (virtual_root, virtual_temp, seeds) = virtual_options(flags)
+  // The version, from the command line or from a project file. The file is
+  // read here so that every front end - the subcommands and the moonx form -
+  // gets the same answer.
+  let mut version = flag_value(flags, "version")
+  if version == "" {
+    let file = flag_value(flags, "version-file")
+    if file != "" {
+      version = version_from_file(file)
+    }
+  }
   let opts = new_pack_options(
     flag_value(flags, "name"),
-    flag_value(flags, "version"),
+    version,
     flag_value(flags, "os"),
     flag_value(flags, "arch"),
     pre,
@@ -415,6 +653,9 @@ fn usage() -> Unit {
   println("  --output-file <path>    another name for --output-exe")
   println("  --name <name>           package name (default: input dir name)")
   println("  --version <version>     package version (default: 0.1.0)")
+  println(
+    "  --version-file <file>  package version, read from a moon.mod style file",
+  )
   println("  --os <os>               target OS tag (default: detected)")
   println("  --arch <arch>           target arch tag (default: detected)")
   println("  --pre-install <file>    script executed before extraction")
@@ -429,6 +670,12 @@ fn usage() -> Unit {
   println(
     "  --runtime <file>        runtime a virtual bundle carries (default: lpvirt.dll beside the launcher)",
   )
+  println(
+    "  --checksum-file <file>  write the SHA-256 checksum of the output to <file>",
+  )
+  println(
+    "  --icon-verify          read the icon of the bundle back and compare it with the application",
+  )
   println("")
   println("verification:")
   println(
@@ -438,6 +685,9 @@ fn usage() -> Unit {
     "  --public-key <file>     public key of the host that signed it (ed25519)",
   )
   println("  --expected-sha256 <hex> digest the host published for the package")
+  println(
+    "  --remote-url <url>     download the package from <url> and verify the bytes that arrived",
+  )
   println("")
   println("encryption:")
   println("  --encryption-method <m>  x25519 | passphrase")
@@ -446,6 +696,19 @@ fn usage() -> Unit {
   println("  --passphrase-file <file> file that holds the passphrase")
   println(
     "  --passphrase <text>      the passphrase (visible in the process list)",
+  )
+  println("")
+  println("virtual bundles (Windows x64, preview):")
+  println(
+    "  --virtual [root]       run the payload in memory instead of unpacking it (preview)",
+  )
+  println("  --virtual-root <dir>  the root the virtual layer presents")
+  println("  --virtual-temp <dir> where the layer keeps its scratch files")
+  println(
+    "  --registry <file>     registry values seeded before the program starts",
+  )
+  println(
+    "                          preview: the fixtures pass; the limits of the I/O layer are open",
   )
   println("")
   println("licensing:")
@@ -824,6 +1087,7 @@ async fn do_flags(flags : Array[Flag]) -> Unit {
         opts,
       )
     }
+    after_written(output_exe, input_exe, flags)
   } catch {
     err => {
       println("error: " + err.to_string())
@@ -891,6 +1155,7 @@ async fn do_pack(args : ArrayView[String]) -> Unit {
       None => opts
     }
     pack(input, output, opts)
+    after_written(output, "", flags)
   } catch {
     err => {
       println("error: " + err.to_string())
@@ -951,6 +1216,7 @@ async fn do_bundle(args : ArrayView[String]) -> Unit {
       None => opts
     }
     bundle_program(input, output, file_dirs_of(flags), flags, opts)
+    after_written(output, input, flags)
   } catch {
     err => {
       println("error: " + err.to_string())
@@ -1040,6 +1306,10 @@ async fn do_unpack(args : ArrayView[String]) -> Unit {
 /// `verify <package> --expected-sha256 <digest>` checks the digest that the
 /// host published. Both are the material of the host, so they are checked
 /// before the package is opened at all.
+///
+/// `verify --remote-url <url>` downloads the package from the URL and
+/// verifies the bytes that arrived, so a download that was damaged on the
+/// way is refused by the same checks as a package that was.
 async fn do_verify(args : ArrayView[String]) -> Unit {
   if args.length() < 2 {
     println("error: verify requires a package path")
@@ -1047,8 +1317,28 @@ async fn do_verify(args : ArrayView[String]) -> Unit {
     exit_with(1)
     return
   }
+  // A package that is verified from a URL is downloaded first, and the bytes
+  // that arrive are what is verified. In that form the URL is the package,
+  // and the positional argument is not read. The download sits outside the
+  // try below, so that a verification which fails - for whatever reason -
+  // still leaves nothing behind in the temporary folder of the system.
+  let flags = parse_flags(args, 1)
+  let remote = flag_value(flags, "remote-url")
+  let pkg = if remote == "" {
+    args[1]
+  } else {
+    // A download that cannot happen is refused in the shape every other
+    // refusal of this tool takes: a message on stdout and an exit code,
+    // not the uncaught error of the runtime.
+    downloaded_package(remote) catch {
+      err => {
+        println("error: " + err.to_string())
+        exit_with(1)
+        args[1]
+      }
+    }
+  }
   try {
-    let flags = parse_flags(args, 1)
     check_flags(flags)
     let signature_path = flag_value(flags, "signature")
     let public_path = flag_value(flags, "public-key")
@@ -1067,7 +1357,10 @@ async fn do_verify(args : ArrayView[String]) -> Unit {
         )
       }
       let public = load_signing_public_key(public_path)
-      if !verify_package_signature(args[1], signature, public) {
+      if !verify_package_signature(pkg, signature, public) {
+        if remote != "" {
+          @fs.remove(pkg, allow_missing=true)
+        }
         println("VERIFY FAILED")
         exit_with(1)
         return
@@ -1075,7 +1368,10 @@ async fn do_verify(args : ArrayView[String]) -> Unit {
       println("the signature of the package holds")
     }
     if expected != "" {
-      if !verify_package_digest(args[1], expected) {
+      if !verify_package_digest(pkg, expected) {
+        if remote != "" {
+          @fs.remove(pkg, allow_missing=true)
+        }
         println("VERIFY FAILED")
         exit_with(1)
         return
@@ -1083,16 +1379,22 @@ async fn do_verify(args : ArrayView[String]) -> Unit {
       println("the digest of the package is the one that was expected")
     }
     let extracted = flag_value(flags, "extracted")
-    let m = read_package_manifest(args[1])
+    let m = read_package_manifest(pkg)
     let key = package_key(flags, m)
-    let ok = verify(args[1], key)
+    let ok = verify(pkg, key)
     // The package and the extracted directory are two separate checks, and
     // both of them have to hold: a package that is damaged is not made whole
     // by an extracted directory that is intact.
     let extracted_ok = if extracted == "" {
       true
     } else {
-      verify_extracted_dir(args[1], extracted)
+      verify_extracted_dir(pkg, extracted)
+    }
+    // The bytes that were downloaded are not kept: they were verified for
+    // themselves, and a half-downloaded file left in the temporary folder of
+    // the system is a file nobody asked for.
+    if remote != "" {
+      @fs.remove(pkg, allow_missing=true)
     }
     if ok && extracted_ok {
       println("VERIFY OK")
@@ -1102,6 +1404,9 @@ async fn do_verify(args : ArrayView[String]) -> Unit {
     }
   } catch {
     err => {
+      if remote != "" {
+        @fs.remove(pkg, allow_missing=true)
+      }
       println("error: " + err.to_string())
       exit_with(1)
     }

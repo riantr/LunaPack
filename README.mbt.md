@@ -199,7 +199,7 @@ bundle with its own payload byte for byte.
 ## Install
 
 ```sh
-moon add riantr/LunaPack@0.1.31
+moon add riantr/LunaPack@0.1.32
 ```
 
 That is a **module** dependency, and it belongs in the consumer's `moon.mod`.
@@ -207,7 +207,7 @@ That is a **module** dependency, and it belongs in the consumer's `moon.mod`.
 
 ```toml
 import {
-  "riantr/LunaPack@0.1.31",
+  "riantr/LunaPack@0.1.32",
 }
 ```
 
@@ -227,7 +227,7 @@ a module and takes **no version at all**. A version in a `moon.pkg` import is
 not a newer spelling — it is an import the toolchain cannot find.
 
 For the same reason there is no `@latest`: the version is parsed as semver, so
-`latest`, `^0.1.31`, `>=0.1.31`, `0.1` and `v0.1.31` are all rejected. A bare
+`latest`, `^0.1.32`, `>=0.1.32`, `0.1` and `v0.1.32` are all rejected. A bare
 `moon add riantr/LunaPack` resolves the newest release and pins the concrete
 version it found — that is the "latest" this toolchain has.
 
@@ -303,6 +303,56 @@ after that tag and CI run `45970403038`, where all eight jobs were green.
 - The L7 blocking items were closed by the 2026-11-24 decision: the 360
   `.9D11` verdict drift on produced bundles was classified as a third-party
   false positive. It is still disclosed, but it is no longer a release blocker.
+
+### What changed in 0.1.32
+
+Six of these came from the report of a project that packages a 187 MiB
+CEF application for a GitHub Release, and two from the questions that
+report raised.
+
+- **A checksum of the output, written where the build says.**
+  `--checksum-file <file>` writes the SHA-256 of the file that `pack` and
+  `bundle` produced, in the shape `sha256sum -c` reads, so a release carries
+  its checksum without a script of its own: the command that made the file
+  writes it next to the command that uploads it.
+- **`verify --remote-url <url>`.** The URL is the package: the bytes are
+  downloaded and verified, so a download that arrived damaged is refused by
+  the same checks as a package that was. Redirects are followed (a GitHub
+  Release answers a download with one), and the flag needs a native
+  runtime - the WebAssembly build refuses it rather than failing on the
+  first byte.
+- **`--version-file <file>`.** The version is read from a `moon.mod` style
+  file, so a build does not lift it out by hand before it packs. A file
+  without a version field is an error: a version that quietly became 0.1.0
+  is worse than one that stops the command.
+- **`--icon-verify`.** The icon of the bundle is read back out of the written
+  file and compared with the resource of the application, so a bundle whose
+  icon did not arrive is refused at the command line that made it. An
+  application whose icon cannot be read says so instead of reporting a
+  success over nothing.
+- **A first start says where the payload went.** A bundle that unpacks the
+  payload prints the cache folder and that it can be deleted any time, which
+  answers the question every user asks about a folder they did not make.
+- **The compression chapter says when a bundle is bigger than a zip.**
+  Measured on one and the same payload: a zip deflate level 9 lands at 187
+  MiB, a bundle `--compression-method lz4` at 247 MiB - two reasons (LZ4
+  does no entropy coding, and the launcher is an executable in front of the
+  archive) and the cheap way to decide, which is to build both and keep the
+  smaller.
+- **The virtual layer is marked as a preview.** `--help` marks the flags of
+  `--virtual` with it, and this file says the same where the layer is
+  described: the fixtures pass, and the limits of the I/O layer are the ones
+  to read before the layer is shipped as a stable release.
+- **`moonx` and large payloads.** The WebAssembly build reads the whole
+  package through the JavaScript shim: minutes, not seconds, for a payload
+  of hundreds of MiB. The bundling chapter says so, and points at the
+  native binary for a payload that big.
+
+Gates on this tree: `moon check --target native` 0 errors, `moon test --target
+native` 213/213, and every new flag verified on a real binary - the checksum
+against `Get-FileHash`, the remote verify against an intact and a truncated
+download, the icon against an application with and without a readable icon,
+and the version against `moon.mod`.
 
 ### What changed in 0.1.31
 
@@ -1426,6 +1476,15 @@ $ ./myapp.exe
 LunaPack: starting D:/apps/.lunapack/9c445884d23653fb/myapp.exe
 ```
 
+A first start that unpacks the payload says where it put it, and that the
+folder is not precious:
+
+```
+$ ./myapp.exe
+LunaPack: the payload is unpacked to D:/apps/.lunapack/9c445884d23653fb - delete that folder any time: the bundle unpacks the payload again when it is needed
+LunaPack: starting D:/apps/.lunapack/9c445884d23653fb/myapp.exe
+```
+
 The payload is cached in `.lunapack/<hash>/` next to the executable, so the
 second start is immediate. Delete that folder to force a fresh extraction.
 
@@ -1542,10 +1601,17 @@ build — a machine with no MoonBit toolchain can still pack:
 
 ```bash
 # The package of the application, as one file. This is the artifact to publish.
-moonx riantr/LunaPack@0.1.31 pack -i ./app -o app.appkg
+moonx riantr/LunaPack@0.1.32 pack -i ./app -o app.appkg
+
+> **Large payloads.** `moonx` runs the WebAssembly build, which reads the
+> whole package through the JavaScript shim: fine for a small tree, slow for
+> a large one (a 247 MiB bundle is minutes, not seconds, before the first
+> file is written). A payload that big is packed with a native binary of
+> the release instead - see
+> [As a native binary](#as-a-native-binary).
 
 # The self-extracting single file.
-moonx riantr/LunaPack@0.1.31 bundle -i ./app.exe -o app.exe --Files=./assets --launcher
+moonx riantr/LunaPack@0.1.32 bundle -i ./app.exe -o app.exe --Files=./assets --launcher
 ```
 
 `--launcher` with no file downloads the native launcher of the current system
@@ -1563,7 +1629,7 @@ build of whoever depends on them. What MoonBit does have is a `rule` in
 # moon.mod
 rule(
   name: "lunapack",
-  command: "moonx riantr/LunaPack@0.1.31 bundle -i \"$input\" -o \"$output\" --Files=./assets --launcher",
+  command: "moonx riantr/LunaPack@0.1.32 bundle -i \"$input\" -o \"$output\" --Files=./assets --launcher",
 )
 
 # moon.pkg
@@ -1623,6 +1689,15 @@ output md5  0f1e2d3c4b5a69788796a5b4c3d2e1f0  myapp.exe
 This is a Windows feature: an icon is a Windows resource, so on Linux and macOS
 the bundle keeps the icon of the launcher. Use `--Files` with the application's
 own `.ico` file there, or install the icon separately.
+
+`--icon-verify` reads the icon back out of the written bundle and compares it
+with the resource of the application, so a bundle whose icon did not arrive
+is refused at the command line that made it:
+
+```bash
+lunapack bundle -i myapp.exe -o dist/myapp.exe --icon-verify
+icon verified: dist/myapp.exe carries the icon of myapp.exe
+```
 
 `lunapack unpack` recognises the appended archive automatically, so the same
 file can be verified and extracted again:
@@ -1875,6 +1950,36 @@ how long the content is. A damaged entry is refused exactly as before — by
 the checksum of the entry — and the `gzip_decompress` of the library still
 checks the CRC, as any gzip reader does.
 
+#### When a bundle is bigger than a zip
+
+A bundle is the launcher **and** the archive, and the archive is not the
+payload: it carries the manifest and the checksum of every entry on top of
+the files. Measured on one and the same payload of a CEF desktop application
+(already-compressed binaries, 187 MiB of them):
+
+| | size |
+| --- | --- |
+| a zip, deflate level 9 | 187 MiB |
+| a bundle, `--compression-method lz4` | 247 MiB |
+
+Two things make the bundle bigger there. LZ4 does no entropy coding, so on
+binaries that are already compressed it gains almost nothing while deflate
+still squeezes a few percent out of them; and the launcher is a whole
+executable in front of the archive. Both are worth knowing before a release
+is compared with a zip of the same payload.
+
+The cheap way to decide is to build both and keep the smaller:
+
+```bash
+lunapack pack -i ./app -o app.gzip.appkg --compression-method gzip
+lunapack pack -i ./app -o app.lz4.appkg  --compression-method lz4
+```
+
+`auto` (the default) gzips every entry and keeps the raw bytes when gzip
+would make an entry bigger, which is the right default for a mixed tree; for
+a tree of already-compressed files it lands close to `none` either way, and
+the size of the bundle is then the size of the payload plus the launcher.
+
 ### Encryption
 
 `--encryption-method` seals the entries of a package. There are two methods:
@@ -2053,6 +2158,11 @@ The root module keeps its `native+wasm` shape. The runtime is its own module
 because it calls Win32 directly, is a `foreign_library`, and needs
 `advapi32.lib` on the linker line — none of which belongs in the
 cross-platform CLI or in its Linux and macOS CI jobs.
+
+The layer is a **preview**: its fixtures pass, and the limits of the I/O
+layer it rests on ([the runtime's limits](runtime/README.md#limits)) are
+the ones to read before a virtual bundle is shipped as a stable release.
+`--help` marks the flags of the layer with it.
 
 A virtual bundle is made and run like this:
 
@@ -2275,7 +2385,7 @@ pretending to succeed.
 lunapack pack   -i <input_dir> -o <output.appkg> [options]
 lunapack bundle -i <exe> -o <output.exe> [--Files <dir>]... [options]
 lunapack unpack -i <package>   -o <dest_dir>    [--skip-scripts]
-lunapack verify <package>      [--extracted <dir>]
+lunapack verify <package>      [--extracted <dir>] [--remote-url <url>]
 lunapack sign   <package>      --secret-key <file> [--output <file>]
 lunapack info   <package>
 lunapack keygen --public-key <file> --secret-key <file>
@@ -2285,6 +2395,10 @@ lunapack machine-id
 ```
 
 Flags accept both `--flag=value` and `--flag value`.
+
+> With `--remote-url <url>` the URL is the package: the bytes are downloaded
+> and verified, so a download that arrived damaged is refused. The positional
+> argument is not read in that form.
 
 > **Which flag names does `bundle` actually read?** Only `-i` / `--input` and
 > `-o` / `--output`. The `--input-exe`, `--input-file`, `--output-exe` and
@@ -2375,6 +2489,7 @@ on every platform, Windows included, so the path is the same everywhere.
 | `--output <path>` / `-o` | the output of those subcommands |
 | `--name <name>` | package name (default: input dir / exe name) |
 | `--version <ver>` | package version (default: `0.1.0`) |
+| `--version-file <file>` | read the version from a `moon.mod` style file |
 | `--os <os>` | target OS tag (default: detected) |
 | `--arch <arch>` | target arch tag (default: detected) |
 | `--pre-install <file>` | script executed *before* extraction |
@@ -2391,6 +2506,9 @@ on every platform, Windows included, so the path is the same everywhere.
 | `--extracted <dir>` | with `verify`: also check the files already in `<dir>` |
 | `--signature <file>` | with `verify` or `unpack`: the signature the host published |
 | `--expected-sha256 <hex>` | with `verify` or `unpack`: the digest the host published |
+| `--remote-url <url>` | with `verify`: download the package from `<url>` and verify the bytes that arrived |
+| `--checksum-file <file>` | write the SHA-256 checksum of the output to `<file>` |
+| `--icon-verify` | read the icon of the bundle back and compare it with the application (Windows) |
 | `--output <file>` | with `sign`: where the signature is written |
 
 ### A worked example

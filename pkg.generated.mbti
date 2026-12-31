@@ -1,10 +1,10 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "riantr/LunaPack"
 
 // Values
 pub const CHECKSUM_ALGO : String = "sha256"
 
-pub const CLI_VERSION : String = "0.1.31"
+pub const CLI_VERSION : String = "0.1.32"
 
 pub const FORMAT_VERSION : Int32 = 7
 

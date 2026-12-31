@@ -7,7 +7,7 @@ the LunaPack CLI and returns its output to the window.
 
 **LunaPack and LunaPack Studio are one product, not two packages.** Studio has
 no version of its own and is not published to Mooncakes. It is an optional
-asset of the LunaPack release, shares that release's version (`0.1.31` here),
+asset of the LunaPack release, shares that release's version (`0.1.32` here),
 and is downloaded on first use by `lunapack --GUI`. There is one tag and one
 GitHub release for both.
 
@@ -68,7 +68,7 @@ cache and the source respectively.
 | `moonbit-community/proton_rabbita` | 0.10.0 |
 | `moonbit-community/rabbita` | 0.16.4 |
 | `moonbitlang/async` | 0.22.5 |
-| LunaPack / Studio release | 0.1.31 |
+| LunaPack / Studio release | 0.1.32 |
 
 Proton 0.10.0 requires lockstep versions. Do not mix a 0.9.x CLI with 0.10.0
 modules: both the CLI and the modules use the cascade `..config(...)` form and

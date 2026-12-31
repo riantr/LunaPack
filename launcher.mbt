@@ -1020,7 +1020,21 @@ async fn extract_to_cache(
     @fs.write_text(staging + "/.lunapack-complete", "ok")
     remove_dir(dir)
     @fs.rename(staging, dir, replace=true)
-    accept_cache_reporting(m, dir, verify_report)
+    match accept_cache_reporting(m, dir, verify_report) {
+      Some(_) => {
+        // The payload is on the disk now, and the first start is the one
+        // that puts it there. Saying where, and that the folder is not
+        // precious, answers the question every user asks about a folder
+        // they did not make.
+        println(
+          "LunaPack: the payload is unpacked to " +
+          dir +
+          " - delete that folder any time: the bundle unpacks the payload again when it is needed",
+        )
+        Some(dir)
+      }
+      None => None
+    }
   } catch {
     _ => {
       remove_dir(staging)
