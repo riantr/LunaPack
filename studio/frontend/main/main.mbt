@@ -24,6 +24,9 @@ using @html {
 struct Model {
   input_exe : String
   output_exe : String
+  // The output is the input, as the ``same as'' check box of the packer
+  // windows says: the two paths are then kept in step.
+  same_as_input : Bool
   cli_path : String
   launcher : String
   name : String
@@ -68,6 +71,7 @@ enum Msg {
   MenuToggled(String)
   BrowseInput
   BrowseOutput
+  ToggleSameAsInput
   BrowseCli
   BrowseLauncher
   BrowseRuntime
@@ -90,6 +94,7 @@ fn initial_model() -> Model {
   {
     input_exe: "",
     output_exe: "",
+    same_as_input: false,
     cli_path: "",
     launcher: "",
     name: "myapp",
@@ -276,13 +281,59 @@ fn scan_cmd(emit : Emit[Msg], path : String) -> Cmd {
 }
 
 ///|
+/// The output path after the input changed: with the ``same as input'' box
+/// on, the two are one path.
+fn followed_output(model : Model, input : String) -> String {
+  if model.same_as_input {
+    input
+  } else {
+    model.output_exe
+  }
+}
+
+///|
+/// The model with the ``same as input'' box flipped. Turning it on makes the
+/// output take the input; turning it off leaves the output where it is.
+fn toggled_same_as_input(model : Model) -> Model {
+  if model.same_as_input {
+    { ..model, same_as_input: false, }
+  } else {
+    {
+      ..model,
+      same_as_input: true,
+      output_exe: if model.input_exe == "" {
+        model.output_exe
+      } else {
+        model.input_exe
+      },
+    }
+  }
+}
+
+///|
 fn update(model : Model, msg : Msg, emit : Emit[Msg]) -> (Model, Cmd) {
   match msg {
     NoOp => (model, @rabbita.none)
     InputChanged(text) =>
-      ({ ..model, input_exe: text, error: None, }, @rabbita.none)
+      (
+        {
+          ..model,
+          input_exe: text,
+          output_exe: followed_output(model, text),
+          error: None,
+        },
+        @rabbita.none,
+      )
     OutputChanged(text) =>
-      ({ ..model, output_exe: text, error: None, }, @rabbita.none)
+      if model.same_as_input {
+        // The output of a ``same as input'' pair is the input; an edit of the
+        // output alone would break the pair the box was turned on for.
+        (model, @rabbita.none)
+      } else {
+        ({ ..model, output_exe: text, error: None, }, @rabbita.none)
+      }
+    ToggleSameAsInput =>
+      ({ ..toggled_same_as_input(model), error: None, }, @rabbita.none)
     CliChanged(text) => ({ ..model, cli_path: text, }, @rabbita.none)
     LauncherChanged(text) => ({ ..model, launcher: text, }, @rabbita.none)
     NameChanged(text) => ({ ..model, name: text, }, @rabbita.none)
@@ -358,7 +409,15 @@ fn update(model : Model, msg : Msg, emit : Emit[Msg]) -> (Model, Cmd) {
       } else {
         match tag {
           "input" =>
-            ({ ..model, input_exe: reply.path, error: None, }, @rabbita.none)
+            (
+              {
+                ..model,
+                input_exe: reply.path,
+                output_exe: followed_output(model, reply.path),
+                error: None,
+              },
+              @rabbita.none,
+            )
           "output" =>
             ({ ..model, output_exe: reply.path, error: None, }, @rabbita.none)
           "cli" => ({ ..model, cli_path: reply.path, }, @rabbita.none)
@@ -598,10 +657,31 @@ fn path_row(
   on_input : Emit[String],
   on_browse : Cmd,
 ) -> Html {
+  path_row_state(label, value, placeholder, on_input, on_browse, true)
+}
+
+///|
+/// A path field, greyed out when `enabled` is false.
+///
+/// A field that cannot be edited is drawn the way the packer windows draw it:
+/// the text is grey, and nothing about it says it can be typed into.
+fn path_row_state(
+  label : String,
+  value : String,
+  placeholder : String,
+  on_input : Emit[String],
+  on_browse : Cmd,
+  enabled : Bool,
+) -> Html {
   div(class="path-row", [
     div(class="path-label", label),
     div(class="path-controls", [
-      input(class="path-input", value~, placeholder~, on_input~),
+      input(
+        class=if enabled { "path-input" } else { "path-input is-disabled" },
+        value~,
+        placeholder~,
+        on_input~,
+      ),
       button(
         type_="button",
         class="browse-button",
@@ -613,25 +693,98 @@ fn path_row(
 }
 
 ///|
+/// One check box, drawn in the window style: a square that shows a check and
+/// the label beside it.
+///
+/// The stock HTML check box has no look this window inherits (it is drawn by
+/// the platform), so it is drawn here instead.
+fn checkbox_row(label : String, checked : Bool, on_click : Cmd) -> Html {
+  div(class="checkbox-row", on_click~, [
+    span(class="checkbox-box", if checked { "✓" } else { "" }),
+    span(class="checkbox-text", label),
+  ])
+}
+
+///|
+/// One check box for a feature this tool does not have: shown, greyed out,
+/// and marked with the cross the packer windows use for it.
+///
+/// A feature that is hidden says nothing; a feature that is shown and marked
+/// says that the tool knows about it and does not do it yet.
+fn checkbox_disabled(label : String) -> Html {
+  div(class="checkbox-row is-disabled", [
+    span(class="checkbox-box", ""),
+    span(class="checkbox-text", label),
+    span(class="feature-cross", "✗"),
+  ])
+}
+
+///|
+/// A titled box, as the ``Product Information'' box of a packer window.
+fn group_box(title : String, body : Array[Html]) -> Html {
+  div(class="group-box", [
+    div(class="group-title", title),
+    div(class="group-body", body),
+  ])
+}
+
+///|
 fn top_section(emit : Emit[Msg], model : Model) -> Html {
   div(class="top", [
     div(class="logo", ""),
     div(class="fields", [
       path_row(
-        "Enter Input File Name:",
+        "Select file to protect:",
         model.input_exe,
         "C:\\myapp\\bin\\myapp.exe",
         emit.map(text => InputChanged(text)),
         emit(BrowseInput),
       ),
-      path_row(
-        "Enter Output File Name:",
+      path_row_state(
+        "Enter output protected file name:",
         model.output_exe,
         "C:\\myapp\\myapp-bundle.exe",
         emit.map(text => OutputChanged(text)),
         emit(BrowseOutput),
+        !model.same_as_input,
+      ),
+      checkbox_row(
+        "Output file name is same as input file",
+        model.same_as_input,
+        emit(ToggleSameAsInput),
+      ),
+      checkbox_disabled(
+        "Do not create backup (.bak) files if input and output files are same",
+      ),
+      product_info(emit, model),
+    ]),
+  ])
+}
+
+///|
+/// The ``Product Information'' box: the name and the version the bundle
+/// carries, and the resource extraction this tool cannot do yet.
+fn product_info(emit : Emit[Msg], model : Model) -> Html {
+  group_box("Product Information", [
+    div(class="setting-row", [
+      div(class="product-label", "Name"),
+      input(
+        class="setting-input",
+        value=model.name,
+        placeholder="Enter Product Name here",
+        on_input=emit.map(text => NameChanged(text)),
       ),
     ]),
+    div(class="setting-row", [
+      div(class="product-label", "Version"),
+      input(
+        class="setting-input",
+        value=model.version,
+        placeholder="Enter Version Info here",
+        on_input=emit.map(text => VersionChanged(text)),
+      ),
+    ]),
+    checkbox_disabled("Extract automatically from file resources"),
   ])
 }
 
@@ -827,18 +980,6 @@ fn virtual_panel(emit : Emit[Msg], model : Model) -> Html {
 fn packaging_panel(emit : Emit[Msg], model : Model) -> Html {
   div(class="settings-panel", [
     setting_row(
-      "Package name",
-      model.name,
-      "myapp",
-      emit.map(text => NameChanged(text)),
-    ),
-    setting_row(
-      "Version",
-      model.version,
-      "0.1.0",
-      emit.map(text => VersionChanged(text)),
-    ),
-    setting_row(
       "Target OS",
       model.target_os,
       "windows",
@@ -849,6 +990,11 @@ fn packaging_panel(emit : Emit[Msg], model : Model) -> Html {
       model.arch,
       "x86_64",
       emit.map(text => ArchChanged(text)),
+    ),
+    p(
+      class="info-text",
+      "The name and the version are on the Input tab, in the Product " +
+      "Information box, as in the packer windows this tool follows.",
     ),
   ])
 }
@@ -962,12 +1108,33 @@ fn notice(model : Model) -> Html {
 }
 
 ///|
+
+///|
+/// The help topic of the tab that is showing: the label a status line shows
+/// and the place the help link goes.
+fn help_topic(tab : String) -> (String, String) {
+  let base = "https://github.com/riantr/LunaPack/blob/master/README.mbt.md"
+  match tab {
+    "virtual" => ("Virtual", base + "#virtual-bundles-windows-x64")
+    "packaging" => ("Packaging", base + "#the-bundle")
+    "storage" => ("Storage", base + "#compression")
+    "options" => ("Options", base + "#options")
+    _ => ("Files", base)
+  }
+}
+
+///|
 fn footer(emit : Emit[Msg], model : Model) -> Html {
+  let topic = help_topic(model.tab)
   div(class="footer", [
     div(class="footer-left", [
       div(class="project-line", [
         strong("Project: "),
         span(class="project-path", "LunaPack Studio - unsaved project"),
+      ]),
+      div(class="footer-help", [
+        span("Show Help Topic for: "),
+        a(href=topic.1, class="project-link", topic.0),
       ]),
       a(
         href="https://github.com/riantr/LunaPack",

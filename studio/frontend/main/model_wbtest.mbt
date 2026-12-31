@@ -18,12 +18,33 @@ test "the initial model is empty and ready" {
   let model = initial_model()
   assert_eq(model.input_exe, "")
   assert_eq(model.output_exe, "")
+  assert_eq(model.same_as_input, false)
   assert_eq(model.tab, "files")
   assert_eq(model.busy, false)
   assert_eq(model.virtual_enabled, false)
   assert_eq(model.virtual_root, "C:\\virt")
   assert_eq(model.registry_json, "[]")
   assert_eq(model.folders.length(), 0)
+}
+
+///|
+test "same-as-input keeps the output in step with the input" {
+  let off = { ..initial_model(), input_exe: "a.exe", output_exe: "b.exe", }
+  let on = toggled_same_as_input(off)
+  assert_eq(on.same_as_input, true)
+  assert_eq(on.output_exe, "a.exe")
+  assert_eq(followed_output(on, "c.exe"), "c.exe")
+  assert_eq(followed_output(off, "c.exe"), "b.exe")
+  let back = toggled_same_as_input(on)
+  assert_eq(back.same_as_input, false)
+  assert_eq(back.output_exe, "a.exe")
+}
+
+///|
+test "turning same-as-input on without an input keeps the old output" {
+  let on = toggled_same_as_input({ ..initial_model(), output_exe: "b.exe", })
+  assert_eq(on.same_as_input, true)
+  assert_eq(on.output_exe, "b.exe")
 }
 
 ///|

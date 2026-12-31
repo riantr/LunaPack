@@ -13,8 +13,15 @@ GitHub release for both.
 
 The layout follows the classic Enigma Virtual Box style: an input/output file
 pair, an information banner, a tab strip, a virtual-files tree, folder actions,
-and a `Process` button. All example paths are generic; nothing from a
-proprietary screenshot is baked in.
+and a `Process` button. The Input area follows **The Enigma Protector** as
+well: the two path fields, the ``Output file name is same as input file''
+check (the output then follows the input), the unchecked ``Do not create
+backup (.bak) files'' feature marked with the cross, and the ``Product
+Information'' box with Name and Version - the feature that reads them from
+the file's resources is shown and marked, not hidden. The footer carries a
+``Show Help Topic for:'' line that opens the matching chapter of the README.
+All example paths are generic; nothing from a proprietary screenshot is baked
+in.
 
 ![Files tab](docs/screenshot-files.png)
 ![Options tab with pack output](docs/screenshot-options.png)

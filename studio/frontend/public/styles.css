@@ -503,6 +503,66 @@ button:disabled {
   word-break: break-all;
 }
 
+/* ------------------------------------------------------ check boxes */
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 18px;
+  margin: 2px 0 0 1px;
+  cursor: default;
+}
+
+.checkbox-row.is-disabled {
+  color: #8a8a8a;
+}
+
+.checkbox-box {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+  line-height: 12px;
+  border: 1px solid #7a7a7a;
+  background: #ffffff;
+  color: #1b6f1b;
+  font-size: 10px;
+  text-align: center;
+}
+
+.checkbox-row.is-disabled .checkbox-box {
+  border-color: #c4c4c4;
+  background: #f2f2f2;
+}
+
+.feature-cross {
+  margin-left: 4px;
+  color: #c0392b;
+  font-weight: 700;
+}
+
+.path-input.is-disabled {
+  color: #8a8a8a;
+  background: #f0f0f0;
+}
+
+/* ---------------------------------------------------------- group box */
+.group-box {
+  margin: 8px 0 2px;
+  padding: 6px 10px 8px;
+  border: 1px solid #c4c4c4;
+  background: #f7f7f7;
+}
+
+.group-title {
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.group-body .setting-row {
+  grid-template-columns: 92px minmax(0, 1fr);
+  margin-bottom: 6px;
+}
+
 /* --------------------------------------------------------------- footer */
 .footer {
   display: flex;
@@ -517,6 +577,11 @@ button:disabled {
 
 .project-line {
   margin-bottom: 2px;
+}
+
+.footer-help {
+  margin: 2px 0;
+  color: #555;
 }
 
 .project-path {

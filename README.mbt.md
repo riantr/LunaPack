@@ -362,6 +362,16 @@ and the version against `moon.mod`.
   builds cleanly - locally and, with this change, on the runner. All three
   Studio modules type-check against the new pins (209, 81 and 2 tasks, 0
   errors).
+- **Studio's Input area follows The Enigma Protector.** The input and output
+  fields now read like the packer windows they came from: a ``same as input''
+  check keeps the output on the input path, a ``no backup file'' feature and
+  an ``extract product information from file resources'' feature are shown and
+  marked with the cross rather than hidden, and Name/Version moved into the
+  ``Product Information'' box on the Input tab. The footer says which help
+  topic the current tab maps to. Two follow-ups come with the Proton update:
+  the ``before_dev'' hook in `proton.project.json` is now the `program`/`args`
+  object Proton 0.12.2 reads (`before_build` stays a command line), and the
+  hook is also what unblocked a local `proton_cli build` of this tree.
 
 ### What changed in 0.1.31
 
